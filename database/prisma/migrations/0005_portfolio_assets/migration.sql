@@ -1,0 +1,1 @@
+ALTER TABLE "MediaAsset" ADD COLUMN "isPortfolio" BOOLEAN NOT NULL DEFAULT false;

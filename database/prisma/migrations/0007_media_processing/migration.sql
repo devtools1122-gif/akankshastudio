@@ -1,0 +1,1 @@
+ALTER TABLE "MediaAsset" ADD COLUMN "processingStatus" TEXT NOT NULL DEFAULT 'PENDING';

@@ -1,0 +1,256 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../backend-api/node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  COUPLE
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum MediaCategory {
+  WEDDING
+  PRE_WEDDING
+  CANDID
+  CINEMATOGRAPHY
+  EVENT
+}
+
+model User {
+  id                 String        @id @default(uuid())
+  name               String
+  email              String        @unique
+  phone              String?
+  passwordHash       String?
+  googleId           String?       @unique
+  role               UserRole      @default(USER)
+  emailVerified      DateTime?
+  notificationPrefs  Json           @default("{\"email\":true,\"sms\":false}")
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  bookings           Booking[]
+  refreshTokens      RefreshToken[]
+  emailTokens        EmailVerificationToken[]
+
+  @@index([role, createdAt])
+}
+
+model StudioSettings {
+  id        String   @id @default("default")
+  settings  Json
+  updatedAt DateTime @updatedAt
+}
+
+model Enquiry {
+  id          String   @id @default(uuid())
+  name        String
+  email       String
+  phone       String?
+  celebration String?
+  message     String
+  whatsappSent Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([email])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model ServicePackage {
+  id              String    @id @default(uuid())
+  title           String
+  category        String
+  subcategory     String    @default("General")
+  isAddOn         Boolean   @default(false)
+  price           Decimal   @db.Decimal(10, 2)
+  durationHours   Int
+  deliverablesJson Json
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  bookings        Booking[]
+
+  @@index([isActive, category])
+}
+
+model Booking {
+  id                    String        @id @default(uuid())
+  userId                String
+  packageId             String
+  eventDate             DateTime      @db.Date
+  timeSlot              String
+  venue                 String
+  requestedServicesJson Json           @default("[]")
+  suggestedPrice       Decimal?        @db.Decimal(10, 2)
+  agreedPrice          Decimal?        @db.Decimal(10, 2)
+  amountPaid           Decimal         @default(0) @db.Decimal(10, 2)
+  paymentDueDate       DateTime?       @db.Date
+  status                BookingStatus @default(PENDING)
+  googleCalendarEventId String?       @unique
+  notes                 String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  package               ServicePackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
+
+  @@index([eventDate, status])
+  @@index([userId, createdAt])
+}
+
+model BlockedDate {
+  id        String     @id @default(uuid())
+  date      DateTime   @db.Date
+  reason    String
+  source    String     @default("ADMIN")
+  createdAt DateTime   @default(now())
+
+  @@unique([date, source])
+  @@index([date])
+}
+
+model WeddingEvent {
+  id                  String           @id @default(uuid())
+  title               String
+  coupleNames         String
+  coupleWhatsappNumber String?
+  marriageDate        DateTime         @db.Date
+  passcodeHash        String
+  slug                String           @unique
+  googleDriveFolderId String?
+  coverImageUrl       String?
+  isPublished         Boolean          @default(false)
+  selectionsSubmittedAt DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  media               MediaAsset[]
+  faceClusters        FaceCluster[]
+  guestEnrollments    GuestEnrollment[]
+
+  @@index([marriageDate, isPublished])
+}
+
+model MediaAsset {
+  id               String          @id @default(uuid())
+  eventId          String
+  originalFilename String
+  s3Url            String
+  thumbnailUrl     String?
+  driveUrl         String?
+  mediaType        MediaType       @default(IMAGE)
+  category         MediaCategory   @default(WEDDING)
+  sortOrder        Int             @default(0)
+  fileSizeBytes    BigInt?
+  isPortfolio      Boolean         @default(false)
+  isCoupleSelected Boolean         @default(false)
+  coupleNote       String?
+  rawConverted     Boolean         @default(false)
+  processingStatus String          @default("PENDING")
+  createdAt        DateTime        @default(now())
+  event            WeddingEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  faceMappings     MediaFaceMapping[]
+  faceObservations FaceObservation[]
+
+  @@index([eventId, sortOrder])
+  @@index([eventId, category])
+}
+
+model FaceObservation {
+  id              String      @id @default(uuid())
+  mediaAssetId    String
+  faceIndex       Int
+  embedding       Unsupported("vector(512)")
+  confidenceScore Float
+  boundingBoxJson Json
+  clusterId       String?
+  mediaAsset      MediaAsset  @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  cluster         FaceCluster? @relation(fields: [clusterId], references: [id], onDelete: SetNull)
+
+  @@unique([mediaAssetId, faceIndex])
+  @@index([clusterId])
+}
+
+model FaceCluster {
+  id                    String   @id @default(uuid())
+  eventId               String
+  label                 String
+  representativeCropUrl String?
+  embedding             Unsupported("vector(512)")
+  createdAt             DateTime @default(now())
+  event                 WeddingEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  mediaMappings         MediaFaceMapping[]
+  guestEnrollments      GuestEnrollment[]
+  observations          FaceObservation[]
+
+  @@index([eventId, label])
+}
+
+model MediaFaceMapping {
+  id               String      @id @default(uuid())
+  mediaAssetId     String
+  faceClusterId    String
+  confidenceScore  Float
+  boundingBoxJson  Json
+  mediaAsset       MediaAsset  @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  faceCluster      FaceCluster @relation(fields: [faceClusterId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaAssetId, faceClusterId])
+  @@index([faceClusterId, confidenceScore])
+}
+
+model GuestEnrollment {
+  id               String       @id @default(uuid())
+  eventId          String
+  guestName        String?
+  whatsappNumber   String?
+  matchedClusterId String?
+  driveShareLink   String?
+  whatsappStatus   String?
+  createdAt        DateTime     @default(now())
+  event            WeddingEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  matchedCluster  FaceCluster? @relation(fields: [matchedClusterId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, createdAt])
+  @@index([matchedClusterId])
+}

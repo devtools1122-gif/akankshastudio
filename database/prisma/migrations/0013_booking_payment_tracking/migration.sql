@@ -1,0 +1,4 @@
+ALTER TABLE "Booking"
+ADD COLUMN "agreedPrice" DECIMAL(10, 2),
+ADD COLUMN "amountPaid" DECIMAL(10, 2) NOT NULL DEFAULT 0,
+ADD COLUMN "paymentDueDate" DATE;
